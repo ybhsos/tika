@@ -1,0 +1,204 @@
+openapi: 3.0.3
+info:
+  title: Tika - POST /api/tickets
+  version: 1.0.0
+  description: 새 티켓을 생성하여 Backlog 칼럼 최상단에 추가한다 (FR-001)
+
+paths:
+  /api/tickets:
+    post:
+      summary: 티켓 생성
+      description: |
+        새 티켓을 BACKLOG 칼럼 최상단에 생성한다.
+        - status는 항상 BACKLOG로 설정
+        - position = min(BACKLOG position) - 1024 (빈 칼럼이면 0)
+        - startedAt, completedAt은 null로 초기화
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateTicketInput'
+            examples:
+              minimal:
+                summary: 제목만 입력 (최소)
+                value:
+                  title: "로그인 페이지 구현"
+              full:
+                summary: 전체 필드 입력
+                value:
+                  title: "API 설계 문서 작성"
+                  description: "REST API 엔드포인트와 요청/응답 형식을 정의한다"
+                  priority: "HIGH"
+                  plannedStartDate: "2026-05-20"
+                  dueDate: "2026-05-31"
+      responses:
+        '201':
+          description: 티켓 생성 성공
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ticket'
+              example:
+                id: 1
+                title: "API 설계 문서 작성"
+                description: "REST API 엔드포인트와 요청/응답 형식을 정의한다"
+                status: "BACKLOG"
+                priority: "HIGH"
+                position: -1024
+                plannedStartDate: "2026-05-20"
+                dueDate: "2026-05-31"
+                startedAt: null
+                completedAt: null
+                createdAt: "2026-05-17T09:00:00.000Z"
+                updatedAt: "2026-05-17T09:00:00.000Z"
+        '400':
+          description: 요청 검증 실패
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                title_missing:
+                  summary: 제목 누락
+                  value:
+                    error:
+                      code: "VALIDATION_ERROR"
+                      message: "제목을 입력해주세요"
+                title_too_long:
+                  summary: 제목 200자 초과
+                  value:
+                    error:
+                      code: "VALIDATION_ERROR"
+                      message: "제목은 200자 이내로 입력해주세요"
+                description_too_long:
+                  summary: 설명 1000자 초과
+                  value:
+                    error:
+                      code: "VALIDATION_ERROR"
+                      message: "설명은 1000자 이내로 입력해주세요"
+                invalid_priority:
+                  summary: 허용되지 않는 우선순위
+                  value:
+                    error:
+                      code: "VALIDATION_ERROR"
+                      message: "우선순위는 LOW, MEDIUM, HIGH 중 선택해주세요"
+                past_due_date:
+                  summary: 과거 종료예정일
+                  value:
+                    error:
+                      code: "VALIDATION_ERROR"
+                      message: "종료예정일은 오늘 이후 날짜를 선택해주세요"
+        '500':
+          description: 서버 내부 오류
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error:
+                  code: "INTERNAL_ERROR"
+                  message: "서버 내부 오류가 발생했습니다"
+
+components:
+  schemas:
+    CreateTicketInput:
+      type: object
+      required:
+        - title
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: "티켓 제목 (공백만으로 구성 불가)"
+          example: "로그인 페이지 구현"
+        description:
+          type: string
+          maxLength: 1000
+          nullable: true
+          description: "티켓 상세 설명"
+        priority:
+          type: string
+          enum: [LOW, MEDIUM, HIGH]
+          default: MEDIUM
+          description: "우선순위 (미입력 시 MEDIUM)"
+        plannedStartDate:
+          type: string
+          pattern: '^\d{4}-\d{2}-\d{2}$'
+          nullable: true
+          description: "시작예정일 (YYYY-MM-DD)"
+          example: "2026-05-20"
+        dueDate:
+          type: string
+          pattern: '^\d{4}-\d{2}-\d{2}$'
+          nullable: true
+          description: "종료예정일 (YYYY-MM-DD, 오늘 이후)"
+          example: "2026-05-31"
+
+    Ticket:
+      type: object
+      required:
+        - id
+        - title
+        - status
+        - priority
+        - position
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          type: integer
+        title:
+          type: string
+        description:
+          type: string
+          nullable: true
+        status:
+          type: string
+          enum: [BACKLOG, TODO, IN_PROGRESS, DONE]
+        priority:
+          type: string
+          enum: [LOW, MEDIUM, HIGH]
+        position:
+          type: integer
+        plannedStartDate:
+          type: string
+          nullable: true
+        dueDate:
+          type: string
+          nullable: true
+        startedAt:
+          type: string
+          format: date-time
+          nullable: true
+        completedAt:
+          type: string
+          format: date-time
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    ErrorResponse:
+      type: object
+      required:
+        - error
+      properties:
+        error:
+          type: object
+          required:
+            - code
+            - message
+          properties:
+            code:
+              type: string
+              description: "SCREAMING_SNAKE_CASE 에러 식별자"
+              example: "VALIDATION_ERROR"
+            message:
+              type: string
+              description: "사람이 읽을 수 있는 에러 설명"
+              example: "제목을 입력해주세요"
